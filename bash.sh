@@ -19,7 +19,6 @@ readonly BIN_DIR="${BIN_DIR:-/usr/bin}"
 readonly LOG_DIR="${HOME}/.cache/bash-setup"
 readonly BLOCK_BEGIN="# >>> bash-setup >>>"
 readonly BLOCK_END="# <<< bash-setup <<<"
-readonly TOTAL_STEPS=4
 
 ESSENTIAL_TOOLS=(
   argocd cosign crane dyff fzf gh grype helm helmfile jq k9s kind krew
@@ -34,9 +33,11 @@ ESSENTIAL_TOOLS_AMD64=(jg)
 EXTRA_TOOLS_AMD64=(replicated vagrant)
 
 FULL=false
-SKIP_TOOLS=false
+INSTALL_TOOLS=false
+INSTALL_DOCKER=false
 
 STEP=0
+TOTAL_STEPS=3
 WARNINGS=0
 STAMP="$(date +%Y%m%d-%H%M%S)"
 LOG_FILE="${LOG_DIR}/${STAMP}.log"
@@ -90,9 +91,12 @@ Usage:
   curl -fsSL ${SCRIPT_URL} | bash -s -- [options]
 
 Options:
-  --full         Install the extended tool set as well as the essentials
-  --skip-tools   Do not install CLI tools
+  --tools        Install the essential CLI tools
+  --docker       Install Docker Engine and add the current user to the docker group
+  --full         Install everything: essential and extended CLI tools, and Docker
   -h, --help     Show this help
+
+Prerequisites and the bash and fzf configuration are always applied.
 
 Environment:
   BIN_DIR          Tool install directory (default: /usr/bin)
@@ -209,11 +213,6 @@ install_prerequisites() {
 
 install_tools() {
   step "Installing CLI tools"
-  if $SKIP_TOOLS; then
-    info "Skipped (--skip-tools)"
-    return 0
-  fi
-
   info "Installing arkade to $BIN_DIR"
   curl -fsSL https://get.arkade.dev -o "${TMP_DIR}/arkade.sh" || die "Could not download the arkade installer"
   run as_root sh "${TMP_DIR}/arkade.sh" --bin-dir "$BIN_DIR" || die "arkade installation failed"
@@ -246,6 +245,45 @@ install_tools() {
     ok "$((${#tools[@]} - ${#missing[@]})) of ${#tools[@]} tools available"
   else
     warn "arkade reported a failed download; re-run to retry"
+  fi
+}
+
+install_docker() {
+  step "Installing Docker"
+  if have docker; then
+    ok "Docker is already installed: $(docker --version 2>/dev/null || true)"
+  else
+    info "Running the installer from get.docker.com (this can take a few minutes)"
+    if ! curl -fsSL https://get.docker.com -o "${TMP_DIR}/docker.sh"; then
+      warn "Could not download the Docker installer; skipping Docker"
+      return 0
+    fi
+    if ! run as_root sh "${TMP_DIR}/docker.sh" || ! have docker; then
+      warn "Docker could not be installed (this distribution may not be supported). See $LOG_FILE"
+      return 0
+    fi
+    ok "Installed $(docker --version)"
+  fi
+
+  if have systemctl; then
+    if run as_root systemctl enable --now docker; then
+      ok "Docker service is enabled and running"
+    else
+      warn "Could not start the Docker service"
+    fi
+  fi
+
+  local user
+  user="$(id -un)"
+  if [[ "$(id -u)" -eq 0 ]]; then
+    info "Running as root; no docker group change is needed"
+  elif id -nG "$user" | tr ' ' '\n' | grep -xF docker >/dev/null; then
+    ok "$user is already in the docker group"
+  elif run as_root usermod --append --groups docker "$user"; then
+    ok "Added $user to the docker group"
+    info "Log out and back in to use docker without sudo"
+  else
+    warn "Could not add $user to the docker group"
   fi
 }
 
@@ -325,8 +363,13 @@ main() {
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --full) FULL=true ;;
-      --skip-tools) SKIP_TOOLS=true ;;
+      --tools) INSTALL_TOOLS=true ;;
+      --docker) INSTALL_DOCKER=true ;;
+      --full)
+        FULL=true
+        INSTALL_TOOLS=true
+        INSTALL_DOCKER=true
+        ;;
       -h | --help)
         usage
         exit 0
@@ -340,6 +383,9 @@ main() {
     shift
   done
 
+  if $INSTALL_TOOLS; then TOTAL_STEPS=$((TOTAL_STEPS + 1)); fi
+  if $INSTALL_DOCKER; then TOTAL_STEPS=$((TOTAL_STEPS + 1)); fi
+
   [[ "$(uname -s)" == "Linux" ]] || die "This script supports Linux only"
 
   mkdir -p "$LOG_DIR"
@@ -351,7 +397,8 @@ main() {
   banner
   preflight
   install_prerequisites
-  install_tools
+  if $INSTALL_TOOLS; then install_tools; fi
+  if $INSTALL_DOCKER; then install_docker; fi
   configure_shell
   summary
 }
