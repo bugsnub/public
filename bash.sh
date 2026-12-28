@@ -35,6 +35,10 @@ EXTRA_TOOLS_AMD64=(replicated vagrant)
 FULL=false
 INSTALL_TOOLS=false
 INSTALL_DOCKER=false
+INSTALL_TAILSCALE=false
+
+# Held in memory only: never exported, logged, written to disk or passed as an argument
+TAILSCALE_KEY=""
 
 STEP=0
 TOTAL_STEPS=3
@@ -93,7 +97,8 @@ Usage:
 Options:
   --tools        Install the essential CLI tools
   --docker       Install Docker Engine and add the current user to the docker group
-  --full         Install everything: essential and extended CLI tools, and Docker
+  --tailscale    Install Tailscale and connect; prompts for an auth key
+  --full         Install everything: all CLI tools, Docker and Tailscale
   -h, --help     Show this help
 
 Prerequisites and the bash and fzf configuration are always applied.
@@ -298,6 +303,95 @@ install_docker() {
   fi
 }
 
+tailscale_connected() {
+  have tailscale || return 1
+  local status
+  status="$(tailscale status --json 2>/dev/null)" || return 1
+  [[ "$status" =~ \"BackendState\":\ *\"Running\" ]]
+}
+
+# Asked up front so that the rest of the run needs no attention.
+ask_tailscale_key() {
+  { set +x; } 2>/dev/null # keep the key out of 'bash -x' traces
+  if tailscale_connected; then return 0; fi
+  # stdin is the script itself under 'curl | bash', so read from the terminal
+  if ! { : </dev/tty; } 2>/dev/null; then
+    warn "No terminal to ask for a Tailscale auth key; Tailscale will be skipped"
+    return 0
+  fi
+  printf '\n%sTailscale auth key%s (input is hidden, press Enter to skip): ' "$BOLD" "$RESET" >/dev/tty
+  IFS= read -rs TAILSCALE_KEY </dev/tty || TAILSCALE_KEY=""
+  printf '\n' >/dev/tty
+  TAILSCALE_KEY="${TAILSCALE_KEY//[[:space:]]/}"
+  if [[ -z "$TAILSCALE_KEY" ]]; then
+    warn "No auth key entered; Tailscale will be skipped"
+  else
+    ok "Auth key received"
+  fi
+}
+
+# Remove an existing package and its state so the machine registers afresh.
+remove_tailscale() {
+  info "Removing the existing Tailscale installation and its state"
+  if have apt-get; then
+    run as_root apt-get purge -y tailscale || true
+  elif have dnf; then
+    run as_root dnf remove -y tailscale || true
+  elif have yum; then
+    run as_root yum remove -y tailscale || true
+  elif have zypper; then
+    run as_root zypper --non-interactive remove tailscale || true
+  elif have pacman; then
+    run as_root pacman -R --noconfirm tailscale || true
+  elif have apk; then
+    run as_root apk del tailscale || true
+  fi
+  run as_root rm -rf /var/lib/tailscale
+}
+
+install_tailscale() {
+  step "Installing Tailscale"
+  if tailscale_connected; then
+    TAILSCALE_KEY=""
+    ok "Tailscale is already connected; leaving it unchanged"
+    return 0
+  fi
+  if [[ -z "$TAILSCALE_KEY" ]]; then
+    info "Skipped: no auth key"
+    return 0
+  fi
+
+  if have tailscale || as_root test -d /var/lib/tailscale; then remove_tailscale; fi
+
+  info "Installing the Tailscale package"
+  if ! run curl -fsSL https://tailscale.com/install.sh -o "${TMP_DIR}/tailscale.sh" ||
+    ! run as_root sh "${TMP_DIR}/tailscale.sh" || ! have tailscale; then
+    TAILSCALE_KEY=""
+    warn "Tailscale could not be installed. See $LOG_FILE"
+    return 0
+  fi
+  if have systemctl; then
+    run as_root systemctl enable --now tailscaled || warn "Could not start the Tailscale service"
+  fi
+  ok "Tailscale installed"
+
+  # The key goes through a pipe: as an argument it would be visible in 'ps'
+  info "Connecting to Tailscale"
+  local output connected=true
+  output="$(printf '%s' "$TAILSCALE_KEY" |
+    as_root tailscale up --auth-key=file:/dev/stdin --timeout=60s 2>&1)" || connected=false
+  printf '%s\n' "${output//"$TAILSCALE_KEY"/[redacted]}" >>"$LOG_FILE"
+  TAILSCALE_KEY=""
+  if ! $connected; then
+    warn "Could not connect to Tailscale; check that the auth key is valid. See $LOG_FILE"
+    return 0
+  fi
+  ok "Connected with address $(tailscale ip -4 2>/dev/null || echo unknown)"
+
+  run as_root tailscale set --ssh=false || warn "Could not turn off Tailscale SSH"
+  run as_root tailscale set --auto-update || warn "Could not turn on Tailscale auto-update"
+}
+
 configure_shell() {
   step "Configuring bash and fzf"
 
@@ -376,10 +470,12 @@ main() {
     case "$1" in
       --tools) INSTALL_TOOLS=true ;;
       --docker) INSTALL_DOCKER=true ;;
+      --tailscale) INSTALL_TAILSCALE=true ;;
       --full)
         FULL=true
         INSTALL_TOOLS=true
         INSTALL_DOCKER=true
+        INSTALL_TAILSCALE=true
         ;;
       -h | --help)
         usage
@@ -396,6 +492,7 @@ main() {
 
   if $INSTALL_TOOLS; then TOTAL_STEPS=$((TOTAL_STEPS + 1)); fi
   if $INSTALL_DOCKER; then TOTAL_STEPS=$((TOTAL_STEPS + 1)); fi
+  if $INSTALL_TAILSCALE; then TOTAL_STEPS=$((TOTAL_STEPS + 1)); fi
 
   [[ "$(uname -s)" == "Linux" ]] || die "This script supports Linux only"
 
@@ -407,9 +504,11 @@ main() {
 
   banner
   preflight
+  if $INSTALL_TAILSCALE; then ask_tailscale_key; fi
   install_prerequisites
   if $INSTALL_TOOLS; then install_tools; fi
   if $INSTALL_DOCKER; then install_docker; fi
+  if $INSTALL_TAILSCALE; then install_tailscale; fi
   configure_shell
   summary
 }
