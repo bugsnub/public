@@ -248,17 +248,28 @@ install_tools() {
   fi
 }
 
+install_docker_engine() {
+  local distro
+  # shellcheck source=/dev/null
+  distro="$(. /etc/os-release 2>/dev/null && printf '%s:%s' "${ID:-}" "${VERSION_ID:-}")" || true
+  case "$distro" in
+    # get.docker.com does not support Amazon Linux, which ships its own package
+    amzn:2) run as_root amazon-linux-extras install -y docker ;;
+    amzn:*) run as_root dnf install -y docker ;;
+    *)
+      run curl -fsSL https://get.docker.com -o "${TMP_DIR}/docker.sh" &&
+        run as_root sh "${TMP_DIR}/docker.sh"
+      ;;
+  esac
+}
+
 install_docker() {
   step "Installing Docker"
   if have docker; then
     ok "Docker is already installed: $(docker --version 2>/dev/null || true)"
   else
-    info "Running the installer from get.docker.com (this can take a few minutes)"
-    if ! curl -fsSL https://get.docker.com -o "${TMP_DIR}/docker.sh"; then
-      warn "Could not download the Docker installer; skipping Docker"
-      return 0
-    fi
-    if ! run as_root sh "${TMP_DIR}/docker.sh" || ! have docker; then
+    info "Installing Docker Engine (this can take a few minutes)"
+    if ! install_docker_engine || ! have docker; then
       warn "Docker could not be installed (this distribution may not be supported). See $LOG_FILE"
       return 0
     fi
