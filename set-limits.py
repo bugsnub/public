@@ -100,7 +100,7 @@ GROUPS = ["modules"] + list(KERNEL_SETTINGS) + ["nofile"]
 # downloaded on its own, so they cannot import a common module. The syntax must
 # also stay readable for Python 2.7, or it cannot show that it is unsupported.
 # ------------------------------------------------------------------------------
-VERSION = "v1.0.4"
+VERSION = "v1.0.5"
 BASE_URL = "https://raw.githubusercontent.com/bugsnub/scripts/" + VERSION
 # The current and the previous release of each distribution (LTS only for Ubuntu),
 # except Amazon Linux and Oracle Linux, where only one release is supported.

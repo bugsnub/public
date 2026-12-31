@@ -160,6 +160,30 @@ class Rke2(unittest.TestCase):
             with self.assertRaises(argparse.ArgumentTypeError):
                 module.san_list(bad)
 
+    def test_all_stable_host_addresses_are_found(self):
+        lines = (
+            "2: eth0    inet 192.168.0.6/24 brd 192.168.0.255 scope global dynamic eth0",
+            "2: eth0    inet6 2001:db8::6/64 scope global dynamic mngtmpaddr noprefixroute",
+            "2: eth0    inet6 2001:db8::bad/64 scope global temporary dynamic",
+            "2: eth0    inet6 2001:db8::01d/64 scope global deprecated dynamic mngtmpaddr",
+            "3: tailscale0    inet 100.76.147.38/32 scope global tailscale0",
+            "3: tailscale0    inet6 fd7a:115c:a1e0::1/128 scope global",
+            "4: docker0    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0",
+            "5: br-0a1b2c    inet 172.18.0.1/16 brd 172.18.255.255 scope global br-0a1b2c",
+            "6: ppp0    inet 10.8.0.2 peer 10.8.0.1/32 scope global ppp0",
+            "7: flannel.1    inet 10.42.0.0/32 scope global flannel.1",
+            "8: cni0    inet 10.42.0.1/24 brd 10.42.0.255 scope global cni0",
+        )
+        module = load("rke2.py")
+        module.run = lambda *args, **kwargs: module.Result(True, "\n".join(lines), "")
+        found = module.host_addresses()
+        self.assertEqual(
+            found,
+            ["192.168.0.6", "2001:db8::6", "100.76.147.38", "fd7a:115c:a1e0::1"]
+            + ["172.17.0.1", "172.18.0.1", "10.8.0.2"],
+        )
+        self.assertTrue(all(map(module.valid_san, found)))
+
     def test_configured_sans_are_read_back(self):
         module = load("rke2.py")
         module.STATE["sans"] = ["127.0.0.1", "::1", "k8s.example.com"]

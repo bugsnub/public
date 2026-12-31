@@ -119,7 +119,7 @@ STATE = {"sans": ["127.0.0.1", "localhost", "::1"], "restart": False}
 # downloaded on its own, so they cannot import a common module. The syntax must
 # also stay readable for Python 2.7, or it cannot show that it is unsupported.
 # ------------------------------------------------------------------------------
-VERSION = "v1.0.4"
+VERSION = "v1.0.5"
 BASE_URL = "https://raw.githubusercontent.com/bugsnub/scripts/" + VERSION
 # The current and the previous release of each distribution (LTS only for Ubuntu),
 # except Amazon Linux and Oracle Linux, where only one release is supported.
@@ -502,12 +502,17 @@ def add_sans(sans):
 
 
 def host_addresses():
-    """Return this machine's IPv4 addresses, without container and CNI interfaces."""
-    skip = r"docker|br-|veth|cali|cni|flannel|virbr|lxc|kube|nodelocaldns"
+    """Return every IPv4 and IPv6 address of this machine that stays the same."""
+    # Kubernetes creates these after the install. Including them would change the
+    # configuration, and so restart RKE2, each time this script runs.
+    skip = r"veth|cali|cni|flannel|cilium|lxc|kube|nodelocaldns"
     found = []
-    for line in run(["ip", "-4", "-o", "addr", "show", "up", "scope", "global"]).out.splitlines():
+    for line in run(["ip", "-o", "addr", "show", "up", "scope", "global"]).out.splitlines():
         fields = line.split()
-        if len(fields) > 3 and not re.match(skip, fields[1]):
+        if len(fields) < 4 or fields[2] not in ("inet", "inet6") or re.match(skip, fields[1]):
+            continue
+        # IPv6 privacy addresses are replaced daily
+        if "temporary" not in fields and "deprecated" not in fields:
             found.append(fields[3].split("/")[0])
     return found
 
@@ -824,7 +829,7 @@ def show_summary():
 def parse_args():
     parser = new_parser(
         "Install and configure a single RKE2 server node.",
-        "The loopback names, this machine's IPv4 addresses and any TLS SANs already in\n"
+        "The loopback names, all of this machine's IP addresses and any TLS SANs already in\n"
         "{0}/config.yaml are always included.\n\n"
         "example:\n  curl -fsSL {1}/rke2.py | python3 - --tls-san 203.0.113.10".format(
             CONFIG_DIR, BASE_URL

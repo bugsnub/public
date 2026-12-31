@@ -196,7 +196,7 @@ curl -fsSL https://raw.githubusercontent.com/bugsnub/scripts/v1.0.4/rke2.py | py
 ### What it does
 
 1. Checks that the system is supported. On Rocky Linux 10 it also installs `kernel-modules-extra`, which [RKE2 needs there](https://docs.rke2.io/install/requirements). If that needs a newer kernel, it stops and asks you to reboot.
-2. Chooses the names and addresses for the API server certificate: loopback, this machine's IPv4 addresses, any already configured, and the ones you add.
+2. Chooses the names and addresses for the API server certificate: loopback, all of this machine's IPv4 and IPv6 addresses, any already configured, and the ones you add. A cloud VM's public IP is usually not on the machine itself, so add it with `--tls-san`.
 3. Downloads the same version of [`set-limits.py`](#set-limitspy) and runs it, so the limits are in place before RKE2 starts. If it fails, you get a warning and the installation continues.
 4. Installs RKE2 with the official installer. An installed version is not upgraded.
 5. Writes the configuration in `/etc/rancher/rke2`:
