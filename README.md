@@ -6,7 +6,7 @@ Scripts for setting up Linux machines, each run with a single `curl` command.
 |---|---|---|
 | [`bash.sh`](#bashsh) | Sets up bash and fzf; can install CLI tools, Docker and Tailscale | Linux |
 | [`limits.sh`](#limitssh) | Raises open file, inotify and kernel limits | Linux, macOS |
-| [`rke2.sh`](#rke2sh) | Installs a single-node RKE2 Kubernetes server | Linux with systemd |
+| [`rke2.sh`](#rke2sh) | Raises the system limits, then installs a single-node RKE2 Kubernetes server | Linux with systemd |
 
 All three scripts:
 
@@ -139,7 +139,7 @@ Log in again to get the new open file limit in your shell. Running services need
 
 ## rke2.sh
 
-Installs [RKE2](https://docs.rke2.io) and starts it as a single Kubernetes server node. Needs x86_64 or arm64. It stops if the machine is already an RKE2 agent or is running K3s.
+Raises the system limits with [`limits.sh`](#limitssh), then installs [RKE2](https://docs.rke2.io) and starts it as a single Kubernetes server node. Needs x86_64 or arm64. It stops if the machine is already an RKE2 agent or is running K3s.
 
 ### Commands
 
@@ -165,15 +165,16 @@ curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/rke2.sh | bash 
 
 1. Checks that the system is supported.
 2. Chooses the names and addresses for the API server certificate: loopback, this machine's IPv4 addresses, any already configured, and the ones you add.
-3. Installs RKE2 with the official installer. An installed version is not upgraded.
-4. Writes the configuration in `/etc/rancher/rke2`:
+3. Downloads [`limits.sh`](#limitssh) from this repository and runs it without options, so the limits are in place before RKE2 starts. See [its section](#limitssh) for everything it changes. If it fails, you get a warning and the installation continues.
+4. Installs RKE2 with the official installer. An installed version is not upgraded.
+5. Writes the configuration in `/etc/rancher/rke2`:
    - up to 400 pods per node, with CPU, memory and disk reserved for the system
    - the bundled Traefik ingress and the cloud controller turned off
    - debug logging on
    - CoreDNS service named `kube-dns`, and Calico packet marks that do not clash with Tailscale
-5. Enables and starts `rke2-server`, then waits for the node to be ready. On later runs it restarts the service only if the main configuration changed.
-6. Copies the cluster's admin kubeconfig to `~/.kube/config`, replacing the file there after backing it up.
-7. Saves an etcd snapshot.
+6. Enables and starts `rke2-server`, then waits for the node to be ready. On later runs it restarts the service only if the main configuration changed.
+7. Copies the cluster's admin kubeconfig to `~/.kube/config`, replacing the file there after backing it up.
+8. Saves an etcd snapshot.
 
 The original kubeconfig, `/etc/rancher/rke2/rke2.yaml`, is readable by every user on the machine and gives full access to the cluster.
 

@@ -2,6 +2,8 @@
 #
 # rke2.sh - Install and configure a single RKE2 server node.
 #
+# Runs limits.sh first, to raise the file, inotify and kernel limits.
+#
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/rke2.sh | bash
 #   curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/rke2.sh | bash -s -- --tls-san 203.0.113.10
@@ -15,6 +17,7 @@ set -Eeuo pipefail
 # Configuration
 # ------------------------------------------------------------------------------
 readonly SCRIPT_URL="https://raw.githubusercontent.com/bugsnub/public/main/rke2.sh"
+readonly LIMITS_URL="https://raw.githubusercontent.com/bugsnub/public/main/limits.sh"
 readonly LOG_DIR="${HOME}/.cache/rke2-setup"
 readonly CONFIG_DIR="/etc/rancher/rke2"
 readonly DATA_DIR="/var/lib/rancher/rke2"
@@ -31,7 +34,7 @@ ASK=true
 RKE2_BIN=""
 RESTART_NEEDED=false
 STEP=0
-TOTAL_STEPS=7
+TOTAL_STEPS=8
 WARNINGS=0
 STAMP="$(date +%Y%m%d-%H%M%S)"
 LOG_FILE="${LOG_DIR}/${STAMP}.log"
@@ -83,6 +86,7 @@ EOF
 usage() {
   cat <<EOF
 Install and configure a single RKE2 server node.
+Raises the system limits first, using limits.sh from the same repository.
 
 Usage:
   curl -fsSL ${SCRIPT_URL} | bash
@@ -297,6 +301,25 @@ preflight() {
     die "K3s is running on this machine and would conflict with RKE2"
   fi
   ok "Ready. Log: $LOG_FILE"
+}
+
+# RKE2 also works with the default limits, so a problem here is only a warning.
+set_limits() {
+  step "Raising system limits"
+  local script="${TMP_DIR}/limits.sh" line
+  if ! run curl -fsSL "$LIMITS_URL" -o "$script"; then
+    warn "Could not download limits.sh; the system limits were not changed"
+    return 0
+  fi
+  if run as_root sh "$script"; then
+    ok "Applied limits.sh"
+  else
+    warn "limits.sh did not complete. See $LOG_FILE"
+  fi
+  # Its output goes to the log, so repeat any warnings here
+  while IFS= read -r line; do
+    warn "limits.sh: $line"
+  done < <(awk '$2 == "WARN" { sub(/^[^ ]+ WARN +/, ""); print }' "$LOG_FILE")
 }
 
 install_rke2() {
@@ -554,6 +577,7 @@ main() {
   banner
   preflight
   choose_tls_sans
+  set_limits
   install_rke2
   write_config
   start_rke2
