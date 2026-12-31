@@ -117,7 +117,7 @@ jobs:
             echo "$GITHUB_REF_NAME is not a release version; README left alone"
             exit 0
           fi
-          sed -E -i "s#(githubusercontent\.com/bugsnub/public/)[^/]+/#\1$GITHUB_REF_NAME/#g" README.md
+          sed -E -i "s#(githubusercontent\.com/bugsnub/scripts/)[^/]+/#\1$GITHUB_REF_NAME/#g" README.md
           if git diff --quiet; then
             echo "README already uses $GITHUB_REF_NAME"
             exit 0

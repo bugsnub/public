@@ -39,7 +39,7 @@ class Shared(unittest.TestCase):
         self.assertEqual(len(sections), 1)
 
     def test_readme_uses_one_released_version(self):
-        refs = re.findall(r"githubusercontent\.com/bugsnub/public/([^/]+)/", source("README.md"))
+        refs = re.findall(r"githubusercontent\.com/bugsnub/scripts/([^/]+)/", source("README.md"))
         self.assertEqual(len(set(refs)), 1)
         self.assertRegex(refs[0], r"^v\d+\.\d+\.\d+$")
 

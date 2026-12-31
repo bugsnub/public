@@ -101,7 +101,7 @@ GROUPS = ["modules"] + list(KERNEL_SETTINGS) + ["nofile"]
 # also stay readable for Python 2.7, or it cannot show that it is unsupported.
 # ------------------------------------------------------------------------------
 VERSION = "v1.0.3"
-BASE_URL = "https://raw.githubusercontent.com/bugsnub/public/" + VERSION
+BASE_URL = "https://raw.githubusercontent.com/bugsnub/scripts/" + VERSION
 # The current and the previous release of each distribution (LTS only for Ubuntu),
 # except Amazon Linux and Oracle Linux, where only one release is supported.
 # A major version also covers its minor releases, such as 9.9.
