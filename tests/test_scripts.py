@@ -57,7 +57,8 @@ class Shared(unittest.TestCase):
             self.assertIn("only runs on Linux, not on " + name, self.refused(platform=fake))
 
     def test_other_distributions_are_refused(self):
-        for name, version in (("debian", "13"), ("ubuntu", "22.04"), ("rocky", "8.10"), ("", "")):
+        others = ("debian 13", "ubuntu 22.04", "rocky 8.10", "ol 8.10", "ol 10.1", "amzn 2", " ")
+        for name, version in (other.split(" ") for other in others):
             release = {"ID": name, "VERSION_ID": version, "PRETTY_NAME": "Other"}
             message = self.refused(os_release=lambda release=release: release)
             self.assertIn("not Other", message)

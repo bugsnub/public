@@ -26,23 +26,13 @@ section "install Python"
   case "$ID" in
     ubuntu) apt-get update && apt-get install -y python3 curl ca-certificates ;;
     alpine) apk add python3 curl openrc ;;
-    amzn) yum install -y python3 ;;
-    rocky) dnf install -y python3 ;;
+    amzn | rocky | ol) dnf install -y python3 ;;
   esac
 } >/tmp/install.log 2>&1 || {
   tail -n 20 /tmp/install.log
   fail "Python could not be installed"
 }
 python3 --version
-
-if command -v python2 >/dev/null; then
-  section "Python 2 is refused"
-  for script in set-limits.py bash.py rke2.py; do
-    if python2 - <"$script" 2>/tmp/err; then fail "$script ran on Python 2"; fi
-    cat /tmp/err
-    grep -q 'needs Python 3.7 or later, not 2.7' /tmp/err || fail "$script gave no clear warning"
-  done
-fi
 
 section "unit tests"
 python3 -m unittest discover -s tests

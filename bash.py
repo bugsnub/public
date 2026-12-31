@@ -4,7 +4,7 @@
 Safe to re-run: files are backed up before they change, and the ~/.bashrc
 block is replaced rather than appended again.
 
-Needs Python 3.7 or later, and only the standard library. See README.md for usage.
+Needs Python 3.9 or later, and only the standard library. See README.md for usage.
 """
 
 import argparse
@@ -44,7 +44,6 @@ EXTRA_TOOLS_X86 = ["replicated", "vagrant"]
 PACKAGE_MANAGERS = (
     ("apt-get", ["install", "-y"], ["purge", "-y"]),
     ("dnf", ["install", "-y"], ["remove", "-y"]),
-    ("yum", ["install", "-y"], ["remove", "-y"]),
     ("apk", ["add"], ["del"]),
 )
 
@@ -89,18 +88,21 @@ STATE = {"tailscale_key": ""}
 # downloaded on its own, so they cannot import a common module. The syntax must
 # also stay readable for Python 2.7, or it cannot show that it is unsupported.
 # ------------------------------------------------------------------------------
-VERSION = "v1.0.0"
+VERSION = "v1.0.1"
 BASE_URL = "https://raw.githubusercontent.com/bugsnub/public/" + VERSION
-# The current and the previous release of each distribution (LTS only for Ubuntu)
+# The current and the previous release of each distribution (LTS only for Ubuntu),
+# except Amazon Linux and Oracle Linux, where only one release is supported.
+# A major version also covers its minor releases, such as 9.9.
 SUPPORTED = {
     "ubuntu": ("26.04", "24.04"),
     "rocky": ("10", "9"),
     "alpine": ("3.25", "3.24"),
-    "amzn": ("2023", "2"),
+    "amzn": ("2023",),
+    "ol": ("9",),
 }
 SUPPORTED_NAMES = (
     "Ubuntu 26.04 and 24.04, Rocky Linux 10 and 9, Alpine 3.25 and 3.24, "
-    "and Amazon Linux 2023 and 2"
+    "Amazon Linux 2023, and Oracle Linux 9"
 )
 STAMP = time.strftime("%Y%m%d-%H%M%S")
 STEP, OK = 22, 25
@@ -394,8 +396,8 @@ def refuse(reason):
 
 def check_support():
     """Warn and exit on anything but a supported Python, system and distribution."""
-    if sys.version_info < (3, 7):
-        refuse("This script needs Python 3.7 or later, not " + platform.python_version())
+    if sys.version_info < (3, 9):
+        refuse("This script needs Python 3.9 or later, not " + platform.python_version())
     system = platform.system()
     if system != "Linux":
         name = {"Darwin": "macOS"}.get(system, system or "this system")
@@ -520,11 +522,8 @@ def install_tools():
 # Docker
 # ------------------------------------------------------------------------------
 def install_docker_engine():
-    release = os_release()
     # get.docker.com supports neither Amazon Linux nor Alpine; both ship a package
-    if release.get("ID") == "amzn" and release.get("VERSION_ID") == "2":
-        return run(["amazon-linux-extras", "install", "-y", "docker"], root=True).ok
-    if release.get("ID") in ("amzn", "alpine"):
+    if os_release().get("ID") in ("amzn", "alpine"):
         return run(package_command("install", ["docker"]), root=True).ok
     script = os.path.join(TEMP_DIR, "docker.sh")
     return (

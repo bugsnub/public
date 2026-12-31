@@ -31,8 +31,15 @@ jobs:
           pipx install ruff==0.17.8
           ruff check .
           ruff format --check .
+      - name: Check that Python 2 gets a clear warning
+        run: |
+          for script in set-limits.py bash.py rke2.py; do
+            if docker run --rm -i python:2.7-alpine python - <"$script" 2>warning; then exit 1; fi
+            cat warning
+            grep -q 'needs Python 3.9 or later, not 2.7' warning
+          done
 
-  # Current and previous release of each supported distribution
+  # Every supported distribution and version
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -47,7 +54,7 @@ jobs:
           - alpine:3.25
           - alpine:3.24
           - amazonlinux:2023
-          - amazonlinux:2
+          - oraclelinux:9
     name: test (${{ matrix.image }})
     steps:
       - uses: actions/checkout@v7

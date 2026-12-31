@@ -10,14 +10,15 @@ Python scripts for setting up Linux machines, each run with a single `curl` comm
 
 ## Requirements
 
-The scripts need `curl`, Python 3.7 or later, and one of these systems:
+The scripts need `curl`, Python 3.9 or later, and one of these systems:
 
 | System | Versions | If Python 3 is missing |
 |---|---|---|
 | Ubuntu LTS | 26.04, 24.04 | `sudo apt-get update && sudo apt-get install -y python3` |
 | Rocky Linux | 10, 9 | `sudo dnf install -y python3` |
 | Alpine | 3.25, 3.24 | `apk add python3` |
-| Amazon Linux | 2023, 2 | `sudo yum install -y python3` |
+| Amazon Linux | 2023 | `sudo dnf install -y python3` |
+| Oracle Linux | 9 (including 9.9) | `sudo dnf install -y python3` |
 
 `rke2.py` also needs systemd, so it does not run on Alpine.
 
@@ -163,6 +164,8 @@ Log in again to get the new open file limit in your shell. Running services need
 ## rke2.py
 
 Raises the limits with [`set-limits.py`](#set-limitspy), then installs [RKE2](https://docs.rke2.io) and starts it as a single Kubernetes server node. Needs x86_64 or arm64. It stops if the machine is already an RKE2 agent or is running K3s.
+
+If `firewalld` is running, as is common on Oracle Linux and Rocky Linux, turn it off first: it [conflicts with RKE2's networking](https://docs.rke2.io/known_issues#firewalld-conflicts-with-default-networking). The script does not change it.
 
 ### Commands
 
