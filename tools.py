@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Set up a Linux shell: CLI tools, bash and fzf.
+"""Install tools on Linux: CLI tools, Docker, Tailscale, and a bash and fzf setup.
 
 Safe to re-run: files are backed up before they change, and the ~/.bashrc
 block is replaced rather than appended again.
@@ -24,6 +24,7 @@ import tempfile
 import time
 import traceback
 
+# Named after the old bash.py: other markers would leave its block in ~/.bashrc
 BLOCK_BEGIN = "# >>> bash-setup >>>"
 BLOCK_END = "# <<< bash-setup <<<"
 
@@ -44,7 +45,6 @@ EXTRA_TOOLS_X86 = ["replicated", "vagrant"]
 PACKAGE_MANAGERS = (
     ("apt-get", ["install", "-y"], ["purge", "-y"]),
     ("dnf", ["install", "-y"], ["remove", "-y"]),
-    ("apk", ["add"], ["del"]),
 )
 
 FZF_CONFIG = """\
@@ -65,7 +65,7 @@ FZF_CONFIG = """\
 """
 
 BASHRC_BLOCK = """\
-# Managed by bash.py. Changes inside this block are lost on the next run.
+# Managed by tools.py. Changes inside this block are lost on the next run.
 if [[ -d "${KREW_ROOT:-$HOME/.krew}/bin" ]]; then
   export PATH="${KREW_ROOT:-$HOME/.krew}/bin:$PATH"
 fi
@@ -88,7 +88,7 @@ STATE = {"tailscale_key": ""}
 # downloaded on its own, so they cannot import a common module. The syntax must
 # also stay readable for Python 2.7, or it cannot show that it is unsupported.
 # ------------------------------------------------------------------------------
-VERSION = "v1.0.2"
+VERSION = "v1.0.3"
 BASE_URL = "https://raw.githubusercontent.com/bugsnub/public/" + VERSION
 # The current and the previous release of each distribution (LTS only for Ubuntu),
 # except Amazon Linux and Oracle Linux, where only one release is supported.
@@ -96,13 +96,11 @@ BASE_URL = "https://raw.githubusercontent.com/bugsnub/public/" + VERSION
 SUPPORTED = {
     "ubuntu": ("26.04", "24.04"),
     "rocky": ("10", "9"),
-    "alpine": ("3.25", "3.24"),
     "amzn": ("2023",),
     "ol": ("9",),
 }
 SUPPORTED_NAMES = (
-    "Ubuntu 26.04 and 24.04, Rocky Linux 10 and 9, Alpine 3.25 and 3.24, "
-    "Amazon Linux 2023, and Oracle Linux 9"
+    "Ubuntu 26.04 and 24.04, Rocky Linux 10 and 9, Amazon Linux 2023, and Oracle Linux 9"
 )
 STAMP = time.strftime("%Y%m%d-%H%M%S")
 STEP, OK = 22, 25
@@ -522,8 +520,8 @@ def install_tools():
 # Docker
 # ------------------------------------------------------------------------------
 def install_docker_engine():
-    # get.docker.com supports neither Amazon Linux nor Alpine; both ship a package
-    if os_release().get("ID") in ("amzn", "alpine"):
+    # get.docker.com does not support Amazon Linux, which ships its own package
+    if os_release().get("ID") == "amzn":
         return run(package_command("install", ["docker"]), root=True).ok
     script = os.path.join(TEMP_DIR, "docker.sh")
     return (
@@ -533,15 +531,8 @@ def install_docker_engine():
 
 
 def enable_service(name):
-    """Start a service now and at boot, with systemd or OpenRC."""
-    if shutil.which("systemctl"):
-        started = run(["systemctl", "enable", "--now", name], root=True).ok
-    elif shutil.which("rc-update"):
-        added = run(["rc-update", "add", name, "default"], root=True).ok
-        started = run(["rc-service", name, "start"], root=True).ok and added
-    else:
-        started = False
-    if started:
+    """Start a service now and at boot."""
+    if run(["systemctl", "enable", "--now", name], root=True).ok:
         log.log(OK, "The %s service is enabled and running", name)
     else:
         log.warning("Could not start the %s service", name)
@@ -566,14 +557,11 @@ def install_docker():
             log.info("Would add %s to the docker group", user)
         return
     enable_service("docker")
-    add_to_group = ["usermod", "--append", "--groups", "docker", user]
-    if os_release().get("ID") == "alpine":  # it has no usermod
-        add_to_group = ["addgroup", user, "docker"]
     if os.geteuid() == 0:
         log.info("Running as root; no docker group change is needed")
     elif "docker" in run(["id", "-nG", user]).out.split():
         log.log(OK, "%s is already in the docker group", user)
-    elif run(add_to_group, root=True).ok:
+    elif run(["usermod", "--append", "--groups", "docker", user], root=True).ok:
         log.log(OK, "Added %s to the docker group", user)
         log.info("Log out and back in to use docker without sudo")
     else:
@@ -644,8 +632,7 @@ def install_tailscale():
         log.warning("Tailscale could not be installed")
         return
     log.log(OK, "Tailscale installed")
-    # Alpine names the service after the package
-    enable_service("tailscaled" if shutil.which("systemctl") else "tailscale")
+    enable_service("tailscaled")
 
     # The key goes through a pipe: as an argument it would be visible in 'ps'
     log.info("Connecting to Tailscale")
@@ -712,10 +699,10 @@ def configure_shell():
 # ------------------------------------------------------------------------------
 def parse_args():
     parser = new_parser(
-        "Set up a Linux shell: CLI tools, bash and fzf.",
+        "Install tools on Linux: CLI tools, Docker, Tailscale, and a bash and fzf setup.",
         "Prerequisites and the bash and fzf configuration are always applied. Without any\n"
         "install option, you are asked what else to install.\n\n"
-        "example:\n  curl -fsSL {0}/bash.py | python3 - --tools --docker".format(BASE_URL),
+        "example:\n  curl -fsSL {0}/tools.py | python3 - --tools --docker".format(BASE_URL),
     )
     parser.add_argument("--tools", action="store_true", help="install the essential CLI tools")
     parser.add_argument(
@@ -764,7 +751,7 @@ def choose_components():
 
 def main():
     parse_args()
-    setup_logging("bash-setup")
+    setup_logging("tools-setup")
     show_system()
     user = os.environ.get("SUDO_USER", "root")
     if os.geteuid() == 0 and user != "root":

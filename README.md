@@ -4,7 +4,7 @@ Python scripts for setting up Linux machines, each run with a single `curl` comm
 
 | Script | What it does |
 |---|---|
-| [`bash.py`](#bashpy) | Sets up bash and fzf; can install CLI tools, Docker and Tailscale |
+| [`tools.py`](#toolspy) | Installs CLI tools, Docker and Tailscale, and sets up bash and fzf |
 | [`set-limits.py`](#set-limitspy) | Raises open file, inotify and kernel limits |
 | [`rke2.py`](#rke2py) | Raises the limits, then installs a single-node RKE2 Kubernetes server |
 
@@ -16,11 +16,8 @@ The scripts need `curl`, Python 3.9 or later, and one of these systems:
 |---|---|---|
 | Ubuntu LTS | 26.04, 24.04 | `sudo apt-get update && sudo apt-get install -y python3` |
 | Rocky Linux | 10, 9 | `sudo dnf install -y python3` |
-| Alpine | 3.25, 3.24 | `apk add python3` |
 | Amazon Linux | 2023 | `sudo dnf install -y python3` |
 | Oracle Linux | 9 (including 9.9) | `sudo dnf install -y python3` |
-
-`rke2.py` also needs systemd, so it does not run on Alpine.
 
 On anything else, including macOS, Windows and Python 2, the scripts show a warning and exit without changing anything.
 
@@ -45,34 +42,34 @@ Options go after `python3 -`. Without a terminal, such as in cloud-init, no ques
 
 The scripts can be run again safely. A file is saved as `<file>.bak-<date>-<time>` before it changes.
 
-## bash.py
+## tools.py
 
-Sets up a Linux shell.
+Installs tools on Linux, and sets up bash and fzf. It was called `bash.py` up to v1.0.2.
 
 ### Commands
 
 Set up bash and fzf, and choose what else to install:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.2/bash.py | python3 -
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.2/tools.py | python3 -
 ```
 
 Set up bash and fzf only, without questions:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.2/bash.py | python3 - --yes
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.2/tools.py | python3 - --yes
 ```
 
 Also install the essential CLI tools and Docker:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.2/bash.py | python3 - --tools --docker
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.2/tools.py | python3 - --tools --docker
 ```
 
 Install everything (asks for a Tailscale auth key):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.2/bash.py | python3 - --full
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.2/tools.py | python3 - --full
 ```
 
 ### Options
@@ -104,7 +101,7 @@ With options:
 - **Docker:** installs Docker Engine if it is missing, starts the service, and adds your user to the `docker` group. Members of that group effectively have root access.
 - **Tailscale:** installs Tailscale, connects with your auth key, turns Tailscale SSH off and turns automatic updates on. A machine that is already connected is left alone. If Tailscale is installed but not connected, it is removed with its saved state, so the machine registers as a new one.
 
-Logs are saved in `~/.cache/bash-setup`. Run `exec bash` afterwards to load the new settings.
+Logs are saved in `~/.cache/tools-setup`. Run `exec bash` afterwards to load the new settings.
 
 ## set-limits.py
 
@@ -156,7 +153,6 @@ Kernel settings take effect immediately and are saved for the next boot:
 - Limits that are already higher are kept. Settings that are not limits, such as swappiness and TCP buffer sizes, are set to the script's value.
 - Outgoing connections can use ports 1024 to 65535, except those used by RKE2 and NodePorts (30000-32767). Services can still listen on these reserved ports, and any ports you already reserved are kept.
 - On Ubuntu it adds `pam_limits.so` to the PAM session files if it is missing.
-- On Alpine it sets `rc_ulimit` in `/etc/rc.conf` instead of the systemd files, unless it is already set.
 - `--disable-ipv6` writes `/etc/sysctl.d/99-disable-ipv6.conf`.
 - It warns if a later file in `/etc/sysctl.d`, or `/etc/sysctl.conf`, sets a different value.
 
@@ -199,7 +195,7 @@ curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.2/rke2.py | pyt
 
 ### What it does
 
-1. Checks that the system is supported.
+1. Checks that the system is supported. On Rocky Linux 10 it also installs `kernel-modules-extra`, which [RKE2 needs there](https://docs.rke2.io/install/requirements). If that needs a newer kernel, it stops and asks you to reboot.
 2. Chooses the names and addresses for the API server certificate: loopback, this machine's IPv4 addresses, any already configured, and the ones you add.
 3. Downloads the same version of [`set-limits.py`](#set-limitspy) and runs it, so the limits are in place before RKE2 starts. If it fails, you get a warning and the installation continues.
 4. Installs RKE2 with the official installer. An installed version is not upgraded.
@@ -213,7 +209,7 @@ curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.2/rke2.py | pyt
 7. Copies the cluster's admin kubeconfig to `~/.kube/config`, replacing the file there after backing it up.
 8. Saves an etcd snapshot.
 
-The original kubeconfig, `/etc/rancher/rke2/rke2.yaml`, is readable by every user on the machine and gives full access to the cluster.
+Both kubeconfig files give full access to the cluster. Only root can read the original, `/etc/rancher/rke2/rke2.yaml`, and only you can read your copy. Other users on the machine need their own copy.
 
 Logs are saved in `~/.cache/rke2-setup`. When it finishes, check the node with:
 

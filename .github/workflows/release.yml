@@ -17,10 +17,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check that the scripts carry the version of this tag
         run: |
-          for script in set-limits.py bash.py rke2.py; do
+          for script in set-limits.py tools.py rke2.py; do
             if ! grep -qxF "VERSION = \"$GITHUB_REF_NAME\"" "$script"; then
               echo "::error file=$script::VERSION is not $GITHUB_REF_NAME. Update it, commit, and use a new tag"
               exit 1
@@ -33,7 +33,7 @@ jobs:
           ruff format --check .
       - name: Check that Python 2 gets a clear warning
         run: |
-          for script in set-limits.py bash.py rke2.py; do
+          for script in set-limits.py tools.py rke2.py; do
             if docker run --rm -i python:2.7-alpine python - <"$script" 2>warning; then exit 1; fi
             cat warning
             grep -q 'needs Python 3.9 or later, not 2.7' warning
@@ -51,13 +51,11 @@ jobs:
           - ubuntu:24.04
           - rockylinux/rockylinux:10
           - rockylinux/rockylinux:9
-          - alpine:3.25
-          - alpine:3.24
           - amazonlinux:2023
           - oraclelinux:9
     name: test (${{ matrix.image }})
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run the tests in a container
         run: docker run --rm -v "$PWD:/repo:ro" "${{ matrix.image }}" sh /repo/tests/run.sh
 
@@ -66,7 +64,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Raise the limits
         run: |
           echo 7000 | sudo tee /proc/sys/net/ipv4/ip_local_reserved_ports
@@ -86,6 +84,8 @@ jobs:
         run: |
           cat /proc/sys/net/netfilter/nf_conntrack_max
           test "$(cat /proc/sys/net/netfilter/nf_conntrack_max)" -ge 1048576
+      - name: Check that only root can read the admin kubeconfig
+        run: test "$(sudo stat -c '%a %U' /etc/rancher/rke2/rke2.yaml)" = "600 root"
       - name: Run it again, which must not restart RKE2
         run: |
           python3 - --yes <rke2.py | tee /tmp/again
@@ -108,7 +108,7 @@ jobs:
       GIT_COMMITTER_NAME: github-actions[bot]
       GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
       - name: Point the README at this tag

@@ -119,7 +119,7 @@ STATE = {"sans": ["127.0.0.1", "localhost", "::1"], "restart": False}
 # downloaded on its own, so they cannot import a common module. The syntax must
 # also stay readable for Python 2.7, or it cannot show that it is unsupported.
 # ------------------------------------------------------------------------------
-VERSION = "v1.0.2"
+VERSION = "v1.0.3"
 BASE_URL = "https://raw.githubusercontent.com/bugsnub/public/" + VERSION
 # The current and the previous release of each distribution (LTS only for Ubuntu),
 # except Amazon Linux and Oracle Linux, where only one release is supported.
@@ -127,13 +127,11 @@ BASE_URL = "https://raw.githubusercontent.com/bugsnub/public/" + VERSION
 SUPPORTED = {
     "ubuntu": ("26.04", "24.04"),
     "rocky": ("10", "9"),
-    "alpine": ("3.25", "3.24"),
     "amzn": ("2023",),
     "ol": ("9",),
 }
 SUPPORTED_NAMES = (
-    "Ubuntu 26.04 and 24.04, Rocky Linux 10 and 9, Alpine 3.25 and 3.24, "
-    "Amazon Linux 2023, and Oracle Linux 9"
+    "Ubuntu 26.04 and 24.04, Rocky Linux 10 and 9, Amazon Linux 2023, and Oracle Linux 9"
 )
 STAMP = time.strftime("%Y%m%d-%H%M%S")
 STEP, OK = 22, 25
@@ -569,6 +567,31 @@ def check_system():
     log.log(OK, "This machine can run RKE2")
 
 
+def needs_kernel_modules():
+    release = os_release()
+    return release.get("ID") == "rocky" and release.get("VERSION_ID", "").startswith("10")
+
+
+def install_kernel_modules():
+    """Install the modules RKE2 needs on Rocky Linux 10, for the running kernel."""
+    name = "kernel-modules-extra"
+    package = "{0}-{1}".format(name, platform.release())
+    if run(["rpm", "-q", package]).ok:
+        log.log(OK, "Already installed: %s", package)
+    elif is_active("rke2-server"):
+        log.info("RKE2 is already running; %s was not installed", name)
+    elif OPTIONS.dry_run:
+        log.info("Would install %s", package)
+    elif run(["dnf", "install", "-y", package], root=True).ok:
+        log.log(OK, "Installed %s", package)
+    else:
+        # Package mirrors only keep the modules of recent kernels
+        must_run(["dnf", "install", "-y", name], "Could not install " + name, root=True)
+        raise SetupError(
+            "Installed {0} for a newer kernel: reboot, then run this again".format(name)
+        )
+
+
 def set_limits():
     """Run set-limits.py. RKE2 also works without it, so a problem is only a warning."""
     if OPTIONS.dry_run:
@@ -625,7 +648,8 @@ def install_rke2():
 
 
 def server_config():
-    lines = ['write-kubeconfig-mode: "0644"', "disable-cloud-controller: true"]
+    # The kubeconfig gives full access to the cluster, so only root may read it
+    lines = ['write-kubeconfig-mode: "0600"', "disable-cloud-controller: true"]
     # Only present where systemd-resolved is in use
     if os.path.isfile(RESOLV_CONF):
         lines.append("resolv-conf: " + RESOLV_CONF)
@@ -836,6 +860,8 @@ def main():
         ("Setting up kubectl access", setup_kubeconfig),
         ("Saving an etcd snapshot", save_snapshot),
     ]
+    if needs_kernel_modules():
+        steps.insert(2, ("Installing kernel modules", install_kernel_modules))
     if OPTIONS.skip_limits:
         steps = [step for step in steps if step[1] is not set_limits]
     run_steps(steps)

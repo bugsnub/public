@@ -25,7 +25,6 @@ section "install Python"
 {
   case "$ID" in
     ubuntu) apt-get update && apt-get install -y python3 curl ca-certificates ;;
-    alpine) apk add python3 curl openrc ;;
     amzn | rocky | ol) dnf install -y python3 ;;
   esac
 } >/tmp/install.log 2>&1 || {
@@ -52,18 +51,17 @@ if [ "$ID" = ubuntu ]; then
   [ "$(grep -c pam_limits /etc/pam.d/common-session)" -eq 1 ] || fail "pam_limits line"
   grep -q pam_unix /etc/pam.d/common-session || fail "pam_unix was lost"
 fi
-if [ "$ID" = alpine ]; then grep -q '^rc_ulimit=' /etc/rc.conf || fail "rc_ulimit"; fi
 python3 - --yes <set-limits.py >/tmp/again 2>&1 || fail "second run"
 if grep Wrote /tmp/again; then fail "the second run changed files again"; fi
 
-section "bash.py"
+section "tools.py"
 printf 'alias keep=me\n' >"$HOME/.bashrc"
-python3 - --yes <bash.py
+python3 - --yes <tools.py
 grep -q 'alias keep=me' "$HOME/.bashrc" || fail ".bashrc content was lost"
 bash -n "$HOME/.bashrc" || fail ".bashrc is not valid"
-python3 - --yes <bash.py >/tmp/again 2>&1 || fail "second run"
+python3 - --yes <tools.py >/tmp/again 2>&1 || fail "second run"
 if grep Wrote /tmp/again; then fail "the second run changed files again"; fi
-python3 - --full --dry-run <bash.py
+python3 - --full --dry-run <tools.py
 
 section "rke2.py"
 # There is no systemd in a container, so it has to stop with a clear message

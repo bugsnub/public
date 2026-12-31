@@ -13,7 +13,7 @@ import unittest
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCRIPTS = ("set-limits.py", "bash.py", "rke2.py")
+SCRIPTS = ("set-limits.py", "tools.py", "rke2.py")
 
 
 def load(filename):
@@ -57,7 +57,16 @@ class Shared(unittest.TestCase):
             self.assertIn("only runs on Linux, not on " + name, self.refused(platform=fake))
 
     def test_other_distributions_are_refused(self):
-        others = ("debian 13", "ubuntu 22.04", "rocky 8.10", "ol 8.10", "ol 10.1", "amzn 2", " ")
+        others = (
+            "debian 13",
+            "ubuntu 22.04",
+            "rocky 8.10",
+            "ol 8.10",
+            "ol 10.1",
+            "amzn 2",
+            "alpine 3.25",
+            " ",
+        )
         for name, version in (other.split(" ") for other in others):
             release = {"ID": name, "VERSION_ID": version, "PRETTY_NAME": "Other"}
             message = self.refused(os_release=lambda release=release: release)
@@ -124,9 +133,9 @@ class Limits(unittest.TestCase):
         self.assertIn("99-zz.conf has a different fs.inotify.x", logs.output[0])
 
 
-class Bash(unittest.TestCase):
+class Tools(unittest.TestCase):
     def test_only_the_managed_block_is_replaced(self):
-        module = load("bash.py")
+        module = load("tools.py")
         first = module.new_bashrc("alias a=b\n")
         self.assertTrue(first.startswith("alias a=b\n"))
         self.assertEqual(module.new_bashrc(first), first)
@@ -138,7 +147,7 @@ class Bash(unittest.TestCase):
             module.new_bashrc(module.BLOCK_BEGIN + "\n")
 
     def test_undecodable_bytes_survive(self):
-        module = load("bash.py")
+        module = load("tools.py")
         self.assertEqual(module.to_bytes(module.to_text(b"caf\xe9 \xc3\xa9")), b"caf\xe9 \xc3\xa9")
 
 
@@ -156,6 +165,28 @@ class Rke2(unittest.TestCase):
         module.STATE["sans"] = ["127.0.0.1", "::1", "k8s.example.com"]
         with mock.patch.object(module, "read_file", lambda path: module.server_config()):
             self.assertEqual(module.configured_sans(), module.STATE["sans"])
+
+    def test_kernel_modules_match_the_running_kernel(self):
+        module = load("rke2.py")
+        for system, expected in (("rocky 10.1", True), ("rocky 9.9", False), ("ol 9.9", False)):
+            name, version = system.split()
+            release = {"ID": name, "VERSION_ID": version}
+            with mock.patch.object(module, "os_release", lambda release=release: release):
+                self.assertEqual(module.needs_kernel_modules(), expected)
+
+        # Neither installed nor available for this kernel: install the latest and stop
+        commands = []
+
+        def run(command, **_):
+            commands.append(command)
+            return module.Result(command[-1] == "kernel-modules-extra", "", "")
+
+        with mock.patch.object(module, "run", run):
+            with self.assertRaisesRegex(module.SetupError, "reboot"):
+                module.install_kernel_modules()
+        package = "kernel-modules-extra-" + module.platform.release()
+        self.assertEqual(commands[0], ["rpm", "-q", package])
+        self.assertEqual(commands[-2][-1], package)
 
     def test_limits_come_from_the_same_version(self):
         self.assertIn('BASE_URL + "/set-limits.py"', source("rke2.py"))

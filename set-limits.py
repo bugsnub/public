@@ -100,7 +100,7 @@ GROUPS = ["modules"] + list(KERNEL_SETTINGS) + ["nofile"]
 # downloaded on its own, so they cannot import a common module. The syntax must
 # also stay readable for Python 2.7, or it cannot show that it is unsupported.
 # ------------------------------------------------------------------------------
-VERSION = "v1.0.2"
+VERSION = "v1.0.3"
 BASE_URL = "https://raw.githubusercontent.com/bugsnub/public/" + VERSION
 # The current and the previous release of each distribution (LTS only for Ubuntu),
 # except Amazon Linux and Oracle Linux, where only one release is supported.
@@ -108,13 +108,11 @@ BASE_URL = "https://raw.githubusercontent.com/bugsnub/public/" + VERSION
 SUPPORTED = {
     "ubuntu": ("26.04", "24.04"),
     "rocky": ("10", "9"),
-    "alpine": ("3.25", "3.24"),
     "amzn": ("2023",),
     "ol": ("9",),
 }
 SUPPORTED_NAMES = (
-    "Ubuntu 26.04 and 24.04, Rocky Linux 10 and 9, Alpine 3.25 and 3.24, "
-    "Amazon Linux 2023, and Oracle Linux 9"
+    "Ubuntu 26.04 and 24.04, Rocky Linux 10 and 9, Amazon Linux 2023, and Oracle Linux 9"
 )
 STAMP = time.strftime("%Y%m%d-%H%M%S")
 STEP, OK = 22, 25
@@ -588,26 +586,20 @@ def login_limits():
 
 
 def service_limits():
-    if shutil.which("systemctl"):
-        write_root_file(
-            "/etc/systemd/system.conf.d/99-kubernetes-nofile.conf",
-            "[Manager]\nDefaultLimitNOFILE={0}\n".format(NOFILE),
-        )
-        write_root_file(
-            "/etc/systemd/system/containerd.service.d/override-limitnofile.conf",
-            "[Service]\nLimitNOFILE={0}\n".format(NOFILE),
-        )
-        if os.path.isdir("/run/systemd/system") and not OPTIONS.dry_run:
-            if not run(["systemctl", "daemon-reload"], root=True).ok:
-                log.warning("Could not reload systemd")
+    if not shutil.which("systemctl"):
+        log.info("systemd was not found; service limits were left alone")
         return
-    text = read_file("/etc/rc.conf")
-    if not shutil.which("openrc") or text is None:
-        log.info("No systemd or OpenRC found; service limits were left alone")
-    elif re.search(r"^\s*rc_ulimit=", text, re.MULTILINE):
-        log.info("rc_ulimit is already set in /etc/rc.conf; left as it is")
-    else:
-        write_root_file("/etc/rc.conf", '{0}\nrc_ulimit="-n {1}"\n'.format(text, NOFILE))
+    write_root_file(
+        "/etc/systemd/system.conf.d/99-kubernetes-nofile.conf",
+        "[Manager]\nDefaultLimitNOFILE={0}\n".format(NOFILE),
+    )
+    write_root_file(
+        "/etc/systemd/system/containerd.service.d/override-limitnofile.conf",
+        "[Service]\nLimitNOFILE={0}\n".format(NOFILE),
+    )
+    if os.path.isdir("/run/systemd/system") and not OPTIONS.dry_run:
+        if not run(["systemctl", "daemon-reload"], root=True).ok:
+            log.warning("Could not reload systemd")
 
 
 def file_limits():
