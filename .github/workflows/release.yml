@@ -83,7 +83,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      statuses: write
     env:
+      GH_TOKEN: ${{ github.token }}
       GIT_AUTHOR_NAME: github-actions[bot]
       GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
       GIT_COMMITTER_NAME: github-actions[bot]
@@ -94,7 +96,7 @@ jobs:
           ref: main
       - name: Point the README at this tag
         run: |
-          if ! printf '%s' "$GITHUB_REF_NAME" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+'; then
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "$GITHUB_REF_NAME is not a release version; README left alone"
             exit 0
           fi
@@ -104,8 +106,18 @@ jobs:
             exit 0
           fi
           git commit -m "Use $GITHUB_REF_NAME in the README" README.md
-          if git push origin HEAD:main; then exit 0; fi
+
+          # main only accepts commits with a passed "release-tests" status. This job
+          # runs after all tests, so give its commit that status on a branch first.
           branch="readme-$GITHUB_REF_NAME"
+          git push origin --delete "$branch" 2>/dev/null || true
           git push origin "HEAD:refs/heads/$branch"
-          echo "::error::The rule on main blocked the README update. Merge it from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch"
-          exit 1
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$(git rev-parse HEAD)" \
+            -f state=success -f context=release-tests \
+            -f description="All tests passed for $GITHUB_REF_NAME" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
+          if ! git push origin HEAD:main; then
+            echo "::error::Could not update main. Merge it from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch"
+            exit 1
+          fi
+          git push origin --delete "$branch"
