@@ -54,25 +54,25 @@ Sets up a Linux shell.
 Set up bash and fzf, and choose what else to install:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/bash.py | python3 -
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.1/bash.py | python3 -
 ```
 
 Set up bash and fzf only, without questions:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/bash.py | python3 - --yes
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.1/bash.py | python3 - --yes
 ```
 
 Also install the essential CLI tools and Docker:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/bash.py | python3 - --tools --docker
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.1/bash.py | python3 - --tools --docker
 ```
 
 Install everything (asks for a Tailscale auth key):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/bash.py | python3 - --full
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.1/bash.py | python3 - --full
 ```
 
 ### Options
@@ -115,19 +115,19 @@ Raises the limits behind "too many open files" errors, and applies kernel settin
 Show what would change, without changing anything:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/set-limits.py | python3 - --dry-run
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.1/set-limits.py | python3 - --dry-run
 ```
 
 Raise the limits, after asking you to confirm:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/set-limits.py | python3 -
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.1/set-limits.py | python3 -
 ```
 
 Raise only the open file and inotify limits:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/set-limits.py | python3 - --skip modules --skip bbr --skip network --skip bridge
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.1/set-limits.py | python3 - --skip modules --skip bbr --skip network --skip bridge
 ```
 
 ### Options
@@ -172,19 +172,19 @@ If `firewalld` is running, as is common on Oracle Linux and Rocky Linux, turn it
 Install, and ask for extra API server addresses:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/rke2.py | python3 -
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.1/rke2.py | python3 -
 ```
 
 Install without questions, using the default addresses:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/rke2.py | python3 - --yes
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.1/rke2.py | python3 - --yes
 ```
 
 Install with extra addresses, such as a public IP or DNS name you will use to reach the cluster:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/rke2.py | python3 - --tls-san 203.0.113.10,k8s.example.com
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.1/rke2.py | python3 - --tls-san 203.0.113.10,k8s.example.com
 ```
 
 ### Options
