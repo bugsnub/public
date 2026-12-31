@@ -69,13 +69,23 @@ jobs:
       - uses: actions/checkout@v7
       - name: Raise the limits
         run: |
+          echo 7000 | sudo tee /proc/sys/net/ipv4/ip_local_reserved_ports
           python3 - --yes <set-limits.py
           test "$(cat /proc/sys/fs/inotify/max_user_instances)" -ge 8192
           test "$(cat /proc/sys/net/ipv4/tcp_congestion_control)" = bbr
+          test "$(cat /proc/sys/net/ipv4/ip_local_reserved_ports)" = \
+            2379-2381,6443,7000,8472,9099,9345,10250,30000-32767
+          test "$(tr '\t' ' ' </proc/sys/net/ipv4/tcp_rmem)" = "4096 131072 33554432"
+          python3 - --yes <set-limits.py >/tmp/limits-again
+          if grep -E 'Wrote|->' /tmp/limits-again; then exit 1; fi
       - name: Install RKE2
         run: |
           python3 - --yes --tls-san k8s.example.com <rke2.py
           sudo /var/lib/rancher/rke2/bin/kubectl --kubeconfig /etc/rancher/rke2/rke2.yaml get nodes -o wide
+      - name: Check that RKE2 keeps the connection tracking limit
+        run: |
+          cat /proc/sys/net/netfilter/nf_conntrack_max
+          test "$(cat /proc/sys/net/netfilter/nf_conntrack_max)" -ge 1048576
       - name: Run it again, which must not restart RKE2
         run: |
           python3 - --yes <rke2.py | tee /tmp/again

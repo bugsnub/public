@@ -99,6 +99,18 @@ class Limits(unittest.TestCase):
                 self.assertEqual(module.kernel_get("fs.nr_open"), "2097152")
         self.assertEqual(list(values.values()), ["9223372036854775807", "2097152", "4 5 6", "7"])
 
+    def test_reserved_ports_are_added(self):
+        module = load("set-limits.py")
+        ports = module.RESERVED_PORTS
+        self.assertEqual(module.merge_ports("", ports), ports)
+        self.assertEqual(module.merge_ports(ports, ports), ports)
+        self.assertEqual(module.merge_ports("8080,30-31,32", "8081,31-40"), "30-40,8080-8081")
+        key = "net.ipv4.ip_local_reserved_ports"
+        with mock.patch.object(module, "kernel_get", lambda _: "8080"):
+            with mock.patch.object(module, "kernel_set", lambda _, value: True):
+                values = module.apply_settings((("add", key, "6443"),))
+        self.assertEqual(values, {key: "6443,8080"})
+
     def test_later_files_that_win_are_reported(self):
         module = load("set-limits.py")
         with tempfile.TemporaryDirectory() as folder:

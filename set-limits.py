@@ -28,7 +28,12 @@ SYSCTL_DIR = "/etc/sysctl.d"
 NOFILE = 1048576
 MODULES = ("br_netfilter", "overlay", "nf_conntrack")
 
-# "min" keeps a current value that is already higher; "set" uses exactly this value.
+# RKE2's own ports and the NodePort range. Outgoing connections must not use them,
+# as ip_local_port_range below includes them. Services can still listen on them.
+RESERVED_PORTS = "2379-2381,6443,8472,9099,9345,10250,30000-32767"
+
+# "min" keeps a current value that is already higher; "set" uses exactly this value;
+# "add" adds these ports to the ones already listed.
 KERNEL_SETTINGS = {}
 KERNEL_SETTINGS["bbr"] = (
     "96-bbr.conf",
@@ -46,8 +51,9 @@ KERNEL_SETTINGS["network"] = (
         ("min", "net.ipv4.tcp_max_syn_backlog", "8192"),
         ("min", "net.core.rmem_max", "134217728"),
         ("min", "net.core.wmem_max", "134217728"),
-        ("set", "net.ipv4.tcp_rmem", "4096 87380 67108864"),
+        ("set", "net.ipv4.tcp_rmem", "4096 131072 33554432"),
         ("set", "net.ipv4.tcp_wmem", "4096 65536 67108864"),
+        ("add", "net.ipv4.ip_local_reserved_ports", RESERVED_PORTS),
         ("set", "net.ipv4.ip_local_port_range", "1024 65535"),
         ("min", "net.ipv4.neigh.default.gc_thresh1", "8192"),
         ("min", "net.ipv4.neigh.default.gc_thresh2", "32768"),
@@ -94,7 +100,7 @@ GROUPS = ["modules"] + list(KERNEL_SETTINGS) + ["nofile"]
 # downloaded on its own, so they cannot import a common module. The syntax must
 # also stay readable for Python 2.7, or it cannot show that it is unsupported.
 # ------------------------------------------------------------------------------
-VERSION = "v1.0.1"
+VERSION = "v1.0.2"
 BASE_URL = "https://raw.githubusercontent.com/bugsnub/public/" + VERSION
 # The current and the previous release of each distribution (LTS only for Ubuntu),
 # except Amazon Linux and Oracle Linux, where only one release is supported.
@@ -468,6 +474,22 @@ def kernel_set(key, value):
     return kernel_get(key) == value
 
 
+def merge_ports(*lists):
+    """Combine port lists such as "80,90-99", written the way the kernel shows them."""
+    ports = set()
+    for item in ",".join(lists).split(","):
+        if item.strip():
+            first, _, last = item.partition("-")
+            ports.update(range(int(first), int(last or first) + 1))
+    ranges = []
+    for port in sorted(ports):
+        if ranges and port == ranges[-1][1] + 1:
+            ranges[-1][1] = port
+        else:
+            ranges.append([port, port])
+    return ",".join(str(a) if a == b else "{0}-{1}".format(a, b) for a, b in ranges)
+
+
 def load_modules():
     write_root_file("/etc/modules-load.d/k8s.conf", "\n".join(MODULES) + "\n")
     if OPTIONS.dry_run:
@@ -485,13 +507,16 @@ def apply_settings(settings):
         current = kernel_get(key)
         if mode == "min" and current and int(current) > int(value):
             value = current
+        elif mode == "add":
+            value = merge_ports(current or "", value)
         values[key] = value
         if current == value:
             continue
+        shown = "not available" if current is None else current or "none"
         if OPTIONS.dry_run:
-            log.info("Would set %s: %s -> %s", key, current or "not available", value)
+            log.info("Would set %s: %s -> %s", key, shown, value)
         elif kernel_set(key, value):
-            log.log(OK, "%s: %s -> %s", key, current, value)
+            log.log(OK, "%s: %s -> %s", key, shown, value)
         else:
             failed.append(key)
     if failed:

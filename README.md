@@ -146,7 +146,7 @@ Kernel settings take effect immediately and are saved for the next boot:
 |---|---|---|
 | `modules` | `/etc/modules-load.d/k8s.conf` | Loads `br_netfilter`, `overlay` and `nf_conntrack` |
 | `bbr` | `/etc/sysctl.d/96-bbr.conf` | BBR congestion control with the `fq` queue |
-| `network` | `/etc/sysctl.d/97-kubernetes-network.conf` | IP forwarding, network buffers and queues, connection tracking, swappiness 1, process, memory map and per-process file limits |
+| `network` | `/etc/sysctl.d/97-kubernetes-network.conf` | IP forwarding, network buffers and queues, connection tracking, ports reserved for RKE2 and NodePorts, swappiness 1, process, memory map and per-process file limits |
 | `bridge` | `/etc/sysctl.d/97-kubernetes-bridge.conf` | Passes bridged traffic through iptables |
 | `inotify` | `/etc/sysctl.d/98-inotify.conf` | 8192 inotify instances and 1048576 watches per user, and the system-wide file limit |
 | `nofile` | `/etc/security/limits.d/99-nofile.conf` | 1048576 open files per login session |
@@ -154,6 +154,7 @@ Kernel settings take effect immediately and are saved for the next boot:
 | `nofile` | `/etc/systemd/system/containerd.service.d/override-limitnofile.conf` | 1048576 open files for containerd |
 
 - Limits that are already higher are kept. Settings that are not limits, such as swappiness and TCP buffer sizes, are set to the script's value.
+- Outgoing connections can use ports 1024 to 65535, except those used by RKE2 and NodePorts (30000-32767). Services can still listen on these reserved ports, and any ports you already reserved are kept.
 - On Ubuntu it adds `pam_limits.so` to the PAM session files if it is missing.
 - On Alpine it sets `rc_ulimit` in `/etc/rc.conf` instead of the systemd files, unless it is already set.
 - `--disable-ipv6` writes `/etc/sysctl.d/99-disable-ipv6.conf`.
@@ -204,6 +205,7 @@ curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.1/rke2.py | pyt
 4. Installs RKE2 with the official installer. An installed version is not upgraded.
 5. Writes the configuration in `/etc/rancher/rke2`:
    - up to 400 pods per node, with CPU, memory and disk reserved for the system
+   - connection tracking limit of at least 1048576, which RKE2 would otherwise lower when it starts
    - the bundled Traefik ingress and the cloud controller turned off
    - debug logging on
    - CoreDNS service named `kube-dns`, and Calico packet marks that do not clash with Tailscale

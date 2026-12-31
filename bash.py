@@ -88,7 +88,7 @@ STATE = {"tailscale_key": ""}
 # downloaded on its own, so they cannot import a common module. The syntax must
 # also stay readable for Python 2.7, or it cannot show that it is unsupported.
 # ------------------------------------------------------------------------------
-VERSION = "v1.0.1"
+VERSION = "v1.0.2"
 BASE_URL = "https://raw.githubusercontent.com/bugsnub/public/" + VERSION
 # The current and the previous release of each distribution (LTS only for Ubuntu),
 # except Amazon Linux and Oracle Linux, where only one release is supported.

@@ -119,7 +119,7 @@ STATE = {"sans": ["127.0.0.1", "localhost", "::1"], "restart": False}
 # downloaded on its own, so they cannot import a common module. The syntax must
 # also stay readable for Python 2.7, or it cannot show that it is unsupported.
 # ------------------------------------------------------------------------------
-VERSION = "v1.0.1"
+VERSION = "v1.0.2"
 BASE_URL = "https://raw.githubusercontent.com/bugsnub/public/" + VERSION
 # The current and the previous release of each distribution (LTS only for Ubuntu),
 # except Amazon Linux and Oracle Linux, where only one release is supported.
@@ -635,6 +635,9 @@ def server_config():
         "debug: true",
         "kube-controller-manager-arg:",
         "  - node-cidr-mask-size=23",
+        # RKE2 reads this at startup; without it, it lowers the limit from set-limits.py
+        "kube-proxy-arg:",
+        "  - conntrack-min=1048576",
         "kubelet-arg:",
         "  - --config={0}/kubelet.yaml".format(CONFIG_DIR),
         "disable:",
