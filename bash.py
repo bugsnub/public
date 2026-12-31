@@ -29,12 +29,12 @@ BLOCK_END = "# <<< bash-setup <<<"
 
 PREREQUISITES = ["bash", "curl", "git", "gzip", "less", "tar", "unzip", "vim"]
 ESSENTIAL_TOOLS = (
-    "argocd cosign crane dyff fzf gh grype helm helmfile jq k9s kind krew "
-    "kubecolor kubectl kustomize rclone rg sofka syft task trivy yq"
+    "argocd crane dyff fzf gh helm helmfile jq k9s kubectl kustomize rclone rg syft trivy xq yq"
 ).split()
 EXTRA_TOOLS = (
-    "alloy claude cmctl clusterctl docker-compose eksctl fd flux hey k3d k3s "
-    "kube-linter kubecm ktop popeye sops stern terraform terragrunt xq"
+    "alloy claude cmctl clusterctl cosign docker-compose eksctl fd flux grype hey "
+    "k3d k3s kind krew ktop kube-linter kubecm kubecolor popeye sofka sops stern "
+    "task terraform terragrunt"
 ).split()
 # Published for x86_64 only
 ESSENTIAL_TOOLS_X86 = ["jg"]

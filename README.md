@@ -99,8 +99,8 @@ fzf itself comes with the CLI tools.
 
 With options:
 
-- **Essential CLI tools:** installs [arkade](https://github.com/alexellis/arkade) and uses it to download argocd, cosign, crane, dyff, fzf, gh, grype, helm, helmfile, jq, k9s, kind, krew, kubecolor, kubectl, kustomize, rclone, rg, sofka, syft, task, trivy and yq. On x86_64 it adds jg.
-- **Extra CLI tools:** alloy, claude, cmctl, clusterctl, docker-compose, eksctl, fd, flux, hey, k3d, k3s, kube-linter, kubecm, ktop, popeye, sops, stern, terraform, terragrunt and xq. On x86_64 it adds replicated and vagrant.
+- **Essential CLI tools:** installs [arkade](https://github.com/alexellis/arkade) and uses it to download argocd, crane, dyff, fzf, gh, helm, helmfile, jq, k9s, kubectl, kustomize, rclone, rg, syft, trivy, xq and yq. On x86_64 it adds jg.
+- **Extra CLI tools:** alloy, claude, cmctl, clusterctl, cosign, docker-compose, eksctl, fd, flux, grype, hey, k3d, k3s, kind, krew, ktop, kube-linter, kubecm, kubecolor, popeye, sofka, sops, stern, task, terraform and terragrunt. On x86_64 it adds replicated and vagrant.
 - **Docker:** installs Docker Engine if it is missing, starts the service, and adds your user to the `docker` group. Members of that group effectively have root access.
 - **Tailscale:** installs Tailscale, connects with your auth key, turns Tailscale SSH off and turns automatic updates on. A machine that is already connected is left alone. If Tailscale is installed but not connected, it is removed with its saved state, so the machine registers as a new one.
 
