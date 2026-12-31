@@ -1,0 +1,7 @@
+target-version = "py37"
+line-length = 100
+
+[lint]
+# Leave out UP: it suggests syntax that Python 2.7 cannot read, and the scripts
+# must still be able to tell people on 2.7 that it is not supported.
+select = ["B", "E", "F", "I", "W"]

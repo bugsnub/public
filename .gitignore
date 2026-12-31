@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.venv/
+venv/
+
+# Logs and backups made by the scripts
+*.log
+*.bak-*
+
+# Secrets
+.env
+*.key
+*.pem
+
+# Editors and macOS
+.idea/
+.vscode/
+*.swp
+.DS_Store

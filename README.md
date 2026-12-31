@@ -1,178 +1,210 @@
 # Setup scripts
 
-Scripts for setting up Linux machines, each run with a single `curl` command.
+Python scripts for setting up Linux machines, each run with a single `curl` command.
 
-| Script | What it does | Runs on |
+| Script | What it does |
+|---|---|
+| [`bash.py`](#bashpy) | Sets up bash and fzf; can install CLI tools, Docker and Tailscale |
+| [`set-limits.py`](#set-limitspy) | Raises open file, inotify and kernel limits |
+| [`rke2.py`](#rke2py) | Raises the limits, then installs a single-node RKE2 Kubernetes server |
+
+## Requirements
+
+The scripts need `curl`, Python 3.7 or later, and one of these systems:
+
+| System | Versions | If Python 3 is missing |
 |---|---|---|
-| [`bash.sh`](#bashsh) | Sets up bash and fzf; can install CLI tools, Docker and Tailscale | Linux |
-| [`limits.sh`](#limitssh) | Raises open file, inotify and kernel limits | Linux, macOS |
-| [`rke2.sh`](#rke2sh) | Raises the system limits, then installs a single-node RKE2 Kubernetes server | Linux with systemd |
+| Ubuntu LTS | 26.04, 24.04 | `sudo apt-get update && sudo apt-get install -y python3` |
+| Rocky Linux | 10, 9 | `sudo dnf install -y python3` |
+| Alpine | 3.25, 3.24 | `apk add python3` |
+| Amazon Linux | 2023, 2 | `sudo yum install -y python3` |
 
-All three scripts:
+`rke2.py` also needs systemd, so it does not run on Alpine.
 
-- need root access: run them as root, or as a user with `sudo` (`limits.sh` also accepts `doas`)
-- can be run again safely, and back up a file as `<file>.bak-<date>-<time>` before changing it
-- accept `--help`, and turn colours off when `NO_COLOR` is set
+On anything else, including macOS, Windows and Python 2, the scripts show a warning and exit without changing anything.
 
-To read a script before running it:
+You also need root access: run the scripts as root, or as a user with `sudo` or `doas`.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/limits.sh | less
-```
+## Common options
 
-## bash.sh
+These work with every script:
 
-Sets up a Linux shell. Extra tools are only installed when you ask for them.
+| Option | What it does |
+|---|---|
+| `-n`, `--dry-run` | Shows what would change, and changes nothing |
+| `-y`, `--yes` | Does not ask any questions |
+| `-v`, `--verbose` | Also shows the commands that are run |
+| `-q`, `--quiet` | Only shows warnings and errors |
+| `--no-color` | Turns colours off (so does setting `NO_COLOR`) |
+| `--log-file PATH` | Writes the log to this file |
+| `--version` | Shows the version |
+| `-h`, `--help` | Shows all options |
+
+Options go after `python3 -`. Without a terminal, such as in cloud-init, no questions are asked.
+
+The scripts can be run again safely. A file is saved as `<file>.bak-<date>-<time>` before it changes.
+
+## bash.py
+
+Sets up a Linux shell.
 
 ### Commands
 
-Set up bash and fzf only:
+Set up bash and fzf, and choose what else to install:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/bash.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/bash.py | python3 -
 ```
 
-Also install the essential CLI tools:
+Set up bash and fzf only, without questions:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/bash.sh | bash -s -- --tools
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/bash.py | python3 - --yes
 ```
 
-Also install Docker:
+Also install the essential CLI tools and Docker:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/bash.sh | bash -s -- --docker
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/bash.py | python3 - --tools --docker
 ```
 
-Also install Tailscale (asks for an auth key):
+Install everything (asks for a Tailscale auth key):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/bash.sh | bash -s -- --tailscale
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/bash.py | python3 - --full
 ```
 
-Install everything, including the extra CLI tools:
+### Options
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/bash.sh | bash -s -- --full
-```
-
-Options can be combined, for example `--tools --docker`. To install the CLI tools somewhere other than `/usr/bin`, set `BIN_DIR`:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/bash.sh | BIN_DIR=/usr/local/bin bash -s -- --tools
-```
+| Option | What it does |
+|---|---|
+| `--tools` | Installs the essential CLI tools |
+| `--all-tools` | Installs the essential and the extra CLI tools |
+| `--docker` | Installs Docker Engine |
+| `--tailscale` | Installs Tailscale and asks for an auth key |
+| `--tailscale-key-file PATH` | Reads the auth key from a file instead; implies `--tailscale` |
+| `--full` | Same as `--all-tools --docker --tailscale` |
+| `--bin-dir PATH` | Installs the CLI tools here instead of `/usr/bin` |
 
 ### What it does
 
 Every run:
 
-1. Installs any of `curl`, `git`, `gzip`, `less`, `tar`, `unzip` and `vim` that are missing, using the system package manager.
+1. Installs any of `bash`, `curl`, `git`, `gzip`, `less`, `tar`, `unzip` and `vim` that are missing.
 2. Writes fzf settings to `~/.fzfrc`.
 3. Adds a marked block to `~/.bashrc` that turns on fzf key bindings and adds krew's `bin` directory to `PATH`, where those are installed. The rest of `~/.bashrc` is kept.
 
-fzf itself comes with `--tools` or `--full`.
+fzf itself comes with the CLI tools.
 
 With options:
 
-- **`--tools`** installs [arkade](https://github.com/alexellis/arkade) and uses it to download argocd, cosign, crane, dyff, fzf, gh, grype, helm, helmfile, jq, k9s, kind, krew, kubecolor, kubectl, kustomize, rclone, rg, sofka, syft, task, trivy and yq. On x86_64 it adds jg.
-- **`--docker`** installs Docker Engine if it is missing, starts the service, and adds your user to the `docker` group. Members of that group effectively have root access.
-- **`--tailscale`** installs Tailscale, connects with your auth key, turns Tailscale SSH off and turns automatic updates on. A machine that is already connected is left alone. If Tailscale is installed but not connected, it is removed with its saved state, so the machine registers as a new one.
-- **`--full`** does all of the above and adds alloy, claude, cmctl, clusterctl, docker-compose, eksctl, fd, flux, hey, k3d, k3s, kube-linter, kubecm, ktop, popeye, sops, stern, terraform, terragrunt and xq. On x86_64 it also adds replicated and vagrant.
+- **Essential CLI tools:** installs [arkade](https://github.com/alexellis/arkade) and uses it to download argocd, cosign, crane, dyff, fzf, gh, grype, helm, helmfile, jq, k9s, kind, krew, kubecolor, kubectl, kustomize, rclone, rg, sofka, syft, task, trivy and yq. On x86_64 it adds jg.
+- **Extra CLI tools:** alloy, claude, cmctl, clusterctl, docker-compose, eksctl, fd, flux, hey, k3d, k3s, kube-linter, kubecm, ktop, popeye, sops, stern, terraform, terragrunt and xq. On x86_64 it adds replicated and vagrant.
+- **Docker:** installs Docker Engine if it is missing, starts the service, and adds your user to the `docker` group. Members of that group effectively have root access.
+- **Tailscale:** installs Tailscale, connects with your auth key, turns Tailscale SSH off and turns automatic updates on. A machine that is already connected is left alone. If Tailscale is installed but not connected, it is removed with its saved state, so the machine registers as a new one.
 
 Logs are saved in `~/.cache/bash-setup`. Run `exec bash` afterwards to load the new settings.
 
-## limits.sh
+## set-limits.py
 
-Raises the limits behind "too many open files" errors, and applies kernel settings suited to Kubernetes nodes. It is plain `sh`, so it also works where bash is not installed, such as Alpine.
+Raises the limits behind "too many open files" errors, and applies kernel settings suited to Kubernetes nodes.
 
 ### Commands
 
 Show what would change, without changing anything:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/limits.sh | sh -s -- --dry-run
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/set-limits.py | python3 - --dry-run
 ```
 
-Apply the limits:
+Raise the limits, after asking you to confirm:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/limits.sh | sh
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/set-limits.py | python3 -
 ```
 
-Also restart containerd, kubelet, journald and this node's kube-proxy, so they use the new file limits (systemd only):
+Raise only the open file and inotify limits:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/limits.sh | sh -s -- --restart
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/set-limits.py | python3 - --skip modules --skip bbr --skip network --skip bridge
 ```
 
-Also turn IPv6 off (Linux only). This drops IPv6 connections, including an SSH session that uses IPv6:
+### Options
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/limits.sh | sh -s -- --disable-ipv6
-```
+| Option | What it does |
+|---|---|
+| `--skip GROUP` | Leaves out a group from the table below; can be repeated |
+| `--restart` | Also restarts containerd, kubelet, journald and this node's kube-proxy, so they use the new file limits (systemd only) |
+| `--disable-ipv6` | Also turns IPv6 off. This drops IPv6 connections, including an SSH session that uses IPv6 |
 
 ### What it does
 
-On Linux, kernel settings take effect immediately and are saved for the next boot:
+Kernel settings take effect immediately and are saved for the next boot:
 
-| File | What it sets |
-|---|---|
-| `/etc/modules-load.d/k8s.conf` | Loads `br_netfilter`, `overlay` and `nf_conntrack` |
-| `/etc/sysctl.d/96-bbr.conf` | BBR congestion control with the `fq` queue |
-| `/etc/sysctl.d/97-kubernetes-network.conf` | IP forwarding, network buffers and queues, connection tracking, swappiness 1, process and memory map limits |
-| `/etc/sysctl.d/97-kubernetes-bridge.conf` | Passes bridged traffic through iptables |
-| `/etc/sysctl.d/98-inotify.conf` | 8192 inotify instances and 1048576 watches per user |
-| `/etc/sysctl.d/99-disable-ipv6.conf` | Turns IPv6 off (only with `--disable-ipv6`) |
-| `/etc/security/limits.d/99-nofile.conf` | 1048576 open files per login session |
-| `/etc/systemd/system.conf.d/99-kubernetes-nofile.conf` | 1048576 open files for systemd services by default |
-| `/etc/systemd/system/containerd.service.d/override-limitnofile.conf` | 1048576 open files for containerd |
+| Group | File | What it sets |
+|---|---|---|
+| `modules` | `/etc/modules-load.d/k8s.conf` | Loads `br_netfilter`, `overlay` and `nf_conntrack` |
+| `bbr` | `/etc/sysctl.d/96-bbr.conf` | BBR congestion control with the `fq` queue |
+| `network` | `/etc/sysctl.d/97-kubernetes-network.conf` | IP forwarding, network buffers and queues, connection tracking, swappiness 1, process, memory map and per-process file limits |
+| `bridge` | `/etc/sysctl.d/97-kubernetes-bridge.conf` | Passes bridged traffic through iptables |
+| `inotify` | `/etc/sysctl.d/98-inotify.conf` | 8192 inotify instances and 1048576 watches per user, and the system-wide file limit |
+| `nofile` | `/etc/security/limits.d/99-nofile.conf` | 1048576 open files per login session |
+| `nofile` | `/etc/systemd/system.conf.d/99-kubernetes-nofile.conf` | 1048576 open files for systemd services by default |
+| `nofile` | `/etc/systemd/system/containerd.service.d/override-limitnofile.conf` | 1048576 open files for containerd |
 
 - Limits that are already higher are kept. Settings that are not limits, such as swappiness and TCP buffer sizes, are set to the script's value.
-- On Debian and Ubuntu it adds `pam_limits.so` to the PAM session files if it is missing.
-- With OpenRC, it sets `rc_ulimit` in `/etc/rc.conf` instead of the systemd files, unless it is already set.
+- On Ubuntu it adds `pam_limits.so` to the PAM session files if it is missing.
+- On Alpine it sets `rc_ulimit` in `/etc/rc.conf` instead of the systemd files, unless it is already set.
+- `--disable-ipv6` writes `/etc/sysctl.d/99-disable-ipv6.conf`.
 - It warns if a later file in `/etc/sysctl.d`, or `/etc/sysctl.conf`, sets a different value.
-- NixOS is not supported, because it manages `/etc` itself.
 
-On macOS it only raises `kern.maxfiles` and `kern.maxfilesperproc`, and adds `/Library/LaunchDaemons/com.bugsnub.limits.plist` to set them again at boot.
+Log in again to get the new open file limit in your shell. Running services need a restart to get theirs. Run it on the host: containers cannot normally change these settings. Logs are saved in `~/.cache/limits-setup`.
 
-Log in again to get the new open file limit in your shell. Running services need a restart to get theirs. Run it on the host: containers cannot normally change these settings.
+## rke2.py
 
-## rke2.sh
-
-Raises the system limits with [`limits.sh`](#limitssh), then installs [RKE2](https://docs.rke2.io) and starts it as a single Kubernetes server node. Needs x86_64 or arm64. It stops if the machine is already an RKE2 agent or is running K3s.
+Raises the limits with [`set-limits.py`](#set-limitspy), then installs [RKE2](https://docs.rke2.io) and starts it as a single Kubernetes server node. Needs x86_64 or arm64. It stops if the machine is already an RKE2 agent or is running K3s.
 
 ### Commands
 
 Install, and ask for extra API server addresses:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/rke2.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/rke2.py | python3 -
 ```
 
 Install without questions, using the default addresses:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/rke2.sh | bash -s -- --yes
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/rke2.py | python3 - --yes
 ```
 
 Install with extra addresses, such as a public IP or DNS name you will use to reach the cluster:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bugsnub/public/main/rke2.sh | bash -s -- --tls-san 203.0.113.10,k8s.example.com
+curl -fsSL https://raw.githubusercontent.com/bugsnub/public/v1.0.0/rke2.py | python3 - --tls-san 203.0.113.10,k8s.example.com
 ```
+
+### Options
+
+| Option | What it does |
+|---|---|
+| `--tls-san LIST` | Adds IPs or hostnames to the API server certificate, separated by commas; can be repeated |
+| `--channel NAME` | Installs from this RKE2 release channel instead of `stable` |
+| `--rke2-version VERSION` | Installs this exact RKE2 version |
+| `--skip-limits` | Does not run `set-limits.py` |
 
 ### What it does
 
 1. Checks that the system is supported.
 2. Chooses the names and addresses for the API server certificate: loopback, this machine's IPv4 addresses, any already configured, and the ones you add.
-3. Downloads [`limits.sh`](#limitssh) from this repository and runs it without options, so the limits are in place before RKE2 starts. See [its section](#limitssh) for everything it changes. If it fails, you get a warning and the installation continues.
+3. Downloads the same version of [`set-limits.py`](#set-limitspy) and runs it, so the limits are in place before RKE2 starts. If it fails, you get a warning and the installation continues.
 4. Installs RKE2 with the official installer. An installed version is not upgraded.
 5. Writes the configuration in `/etc/rancher/rke2`:
    - up to 400 pods per node, with CPU, memory and disk reserved for the system
    - the bundled Traefik ingress and the cloud controller turned off
    - debug logging on
    - CoreDNS service named `kube-dns`, and Calico packet marks that do not clash with Tailscale
-6. Enables and starts `rke2-server`, then waits for the node to be ready. On later runs it restarts the service only if the main configuration changed.
+6. Enables and starts `rke2-server`, then waits for the node to be ready. If it is already running and the main configuration changed, it asks before restarting it; with `--yes` it restarts without asking.
 7. Copies the cluster's admin kubeconfig to `~/.kube/config`, replacing the file there after backing it up.
 8. Saves an etcd snapshot.
 
@@ -189,3 +221,13 @@ If `kubectl` is not found, add the copy that comes with RKE2:
 ```bash
 export PATH="$PATH:/var/lib/rancher/rke2/bin"
 ```
+
+## Development
+
+Run the tests for one system in a throwaway container:
+
+```bash
+docker run --rm -v "$PWD:/repo:ro" ubuntu:24.04 sh /repo/tests/run.sh
+```
+
+To release a new version, set `VERSION` in all three scripts, commit, then push a tag with the same name, such as `v1.0.1`. GitHub Actions then tests the scripts on every supported system and updates the commands in this file to the new tag.

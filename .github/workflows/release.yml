@@ -1,0 +1,111 @@
+name: Release
+
+# Pushing a version tag tests the scripts, then points the README at that tag.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the scripts carry the version of this tag
+        run: |
+          for script in set-limits.py bash.py rke2.py; do
+            if ! grep -qxF "VERSION = \"$GITHUB_REF_NAME\"" "$script"; then
+              echo "::error file=$script::VERSION is not $GITHUB_REF_NAME. Update it, commit, and use a new tag"
+              exit 1
+            fi
+          done
+      - name: Ruff
+        run: |
+          pipx install ruff==0.17.8
+          ruff check .
+          ruff format --check .
+
+  # Current and previous release of each supported distribution
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - ubuntu:26.04
+          - ubuntu:24.04
+          - rockylinux/rockylinux:10
+          - rockylinux/rockylinux:9
+          - alpine:3.25
+          - alpine:3.24
+          - amazonlinux:2023
+          - amazonlinux:2
+    name: test (${{ matrix.image }})
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run the tests in a container
+        run: docker run --rm -v "$PWD:/repo:ro" "${{ matrix.image }}" sh /repo/tests/run.sh
+
+  # Containers cannot change kernel settings or run systemd; this runner is a real VM
+  test-vm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Raise the limits
+        run: |
+          python3 - --yes <set-limits.py
+          test "$(cat /proc/sys/fs/inotify/max_user_instances)" -ge 8192
+          test "$(cat /proc/sys/net/ipv4/tcp_congestion_control)" = bbr
+      - name: Install RKE2
+        run: |
+          python3 - --yes --tls-san k8s.example.com <rke2.py
+          sudo /var/lib/rancher/rke2/bin/kubectl --kubeconfig /etc/rancher/rke2/rke2.yaml get nodes -o wide
+      - name: Run it again, which must not restart RKE2
+        run: |
+          python3 - --yes <rke2.py | tee /tmp/again
+          grep -q 'already running with this configuration' /tmp/again
+      - name: Show the logs
+        if: failure()
+        run: tail -n 200 ~/.cache/*-setup/*.log
+
+  readme:
+    needs: [lint, test, test-vm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GIT_AUTHOR_NAME: github-actions[bot]
+      GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      GIT_COMMITTER_NAME: github-actions[bot]
+      GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Point the README at this tag
+        run: |
+          if ! printf '%s' "$GITHUB_REF_NAME" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "$GITHUB_REF_NAME is not a release version; README left alone"
+            exit 0
+          fi
+          sed -E -i "s#(githubusercontent\.com/bugsnub/public/)[^/]+/#\1$GITHUB_REF_NAME/#g" README.md
+          if git diff --quiet; then
+            echo "README already uses $GITHUB_REF_NAME"
+            exit 0
+          fi
+          git commit -m "Use $GITHUB_REF_NAME in the README" README.md
+          if git push origin HEAD:main; then exit 0; fi
+          branch="readme-$GITHUB_REF_NAME"
+          git push origin "HEAD:refs/heads/$branch"
+          echo "::error::The rule on main blocked the README update. Merge it from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch"
+          exit 1
